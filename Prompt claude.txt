@@ -1,0 +1,55 @@
+Necesito que generes un programa completo en Python (un solo archivo, `proyecto_final.py`) que use únicamente la librería estándar (tkinter para la interfaz). Es el proyecto final de Organización de Lenguajes y Compiladores 2 (USAC, CUNOR, Facultad de Ingeniería en Ciencias y Sistemas): un generador de código de tres direcciones (TAC) con interfaz gráfica.
+
+## 1. Lenguaje de entrada
+Un lenguaje pequeño con:
+- Asignaciones: `x = expr;`
+- `if (cond) bloque [else bloque]` (el else puede ser otro if)
+- `while (cond) bloque`
+- `do bloque while (cond);`
+- Bloques con `{ }` o una sola sentencia.
+- Operadores aritméticos `+ - * / %` y menos unario, con paréntesis y la precedencia usual.
+- Operadores relacionales `< > <= >= == !=`.
+- Operadores lógicos `and`, `or`, `not` (también aceptar `&&`, `||`, `!`). Las palabras clave no distinguen mayúsculas.
+- Números enteros y reales (`3`, `2.5`), identificadores, comentarios `//` y `#`.
+- Gramática por descenso recursivo: or → and → not → rel → arit → term → unary → primary.
+
+## 2. Fases y validación (la caja de entrada valida antes de generar)
+- Analizador léxico: error por carácter no válido.
+- Analizador sintáctico: mensajes tipo "Se esperaba ';' y se encontró ...", bloque sin cerrar, etc.
+- Análisis semántico: variable usada sin haber sido asignada, división o módulo entre cero literal, uso de expresiones lógicas dentro de operaciones aritméticas o relacionales, y nombres reservados (no se puede asignar a variables como `t1` o `L2`, porque los usa el generador).
+- Cada error indica su tipo (Léxico, Sintáctico o Semántico), la línea y la columna. En la caja de entrada se resalta la línea con error y se marca la columna. Formato del mensaje: "Error sintáctico (línea 2, columna 7): ...".
+
+## 3. Generación de código de tres direcciones
+- Cada instrucción se guarda como tupla para poder mostrarla en varias representaciones: `('bin', res, a, op, b)`, `('neg', res, a)`, `('copy', res, a)`, `('goto', L)`, `('if', a, relop, b, L)`, `('label', L)`.
+- Temporales `t1, t2, ...` y etiquetas `L1, L2, ...`.
+- Las condiciones se generan con saltos y cortocircuito (`and`/`or`/`not` por saltos, no con operaciones); un `not` simplemente intercambia las etiquetas de verdadero/falso.
+- Si una expresión lógica se usa como valor (por ejemplo `x = a and b`), se genera 1 o 0 con saltos.
+- Estructuras: if, if/else, while (etiqueta de inicio, salto al cuerpo o al final, `goto` al inicio) y do-while (cuerpo y condición al final).
+- Salto condicional con la forma `if a < b goto L` seguido de `goto L2`.
+
+## 4. Optimización simple con registro de cambios
+- Eliminar `goto X` cuando la etiqueta `X:` está en la línea siguiente.
+- Eliminar etiquetas que ningún salto usa.
+- Renumerar las etiquetas a L1, L2, ... en orden de aparición.
+- Guardar un registro (lista de textos) de cada cambio realizado y mostrar un resumen del estilo "Instrucciones: 32 → 21 (11 eliminadas, 34%)" en la barra de estado y en el menú de registro.
+
+## 5. Tablas de representación
+Un selector (botones de radio) debajo del código elige qué tabla se muestra en un `ttk.Treeview`; al cambiar de opción la tabla se actualiza sin volver a generar:
+1. Cuádruplos: columnas `# | op | arg1 | arg2 | resultado | descripción`. Operación binaria: (op, a, b, resultado). Unaria: (`neg`, a, vacío, resultado). Copia: (`=`, a, vacío, resultado). Salto: (`goto`, vacío, vacío, L). Salto condicional: (`if<`, a, b, L) (el operador va pegado a `if`). Etiqueta: (`label`, vacío, vacío, L).
+2. Triples: columnas `# | op | arg1 | arg2 | descripción`. El resultado se identifica por la posición, así que los temporales de operaciones se reemplazan por referencias como `(3)`. Ejemplo `x = a + b * c`: `3: * b c`, `4: + a (3)`, `5: = x (4)`. La copia es (`=`, destino, valor). Como un salto condicional necesita comparación y destino, se usan dos triples: uno de comparación (descripción "Comparación") y otro `if (n) L`.
+3. Triples indirectos: columnas `# | apuntador | op | arg1 | arg2 | descripción`, con una lista de apuntadores `(n)` hacia los triples; los apuntadores empiezan en 35 como valor fijo (ejemplo de clase).
+4. Tabla de símbolos: columnas `# | nombre | tipo | primera línea | asignaciones`, con tipo entero, real o lógico (deducido de la expresión asignada; si una variable cambia de tipo se muestran los tipos separados con " / ").
+La columna "descripción" usa los nombres de la tabla del PDF de clase: Asignación binaria, Asignación unaria, Copia, Salto incondicional, Salto condicional y Etiqueta. Las filas de etiquetas se pintan de azul claro y las de saltos de naranja claro.
+
+## 6. Interfaz (tkinter, ventana de ~1150x780)
+- A la izquierda la caja de entrada (editor con undo, fuente Consolas) y a la derecha el código de 3 direcciones generado (solo lectura). Debajo, el selector de tabla y la tabla. Abajo, una barra de estado verde si todo salió bien ("✔ Entrada válida. Instrucciones: antes → después") y roja si hay error.
+- Botones: "Generar código de 3 direcciones", "Limpiar" y "Guardar salida", más un combobox "Código de ejemplo".
+- Menú superior: "Archivo" (Guardar salida, Salir) y "Registro de cambios". Este último abre una ventana con el resumen, la lista numerada de cambios realizados y dos cuadros lado a lado: "Antes (sin optimizar)" y "Después (optimizado)".
+- "Guardar salida" escribe un .txt con el código TAC y la tabla seleccionada, formateada como tabla de texto alineada.
+- El combobox carga ejemplos basados en el PDF de clase "Código de tres direcciones" y adaptados a este lenguaje (toda variable se asigna antes de usarse): Completo (todo junto); Aritmética (precedencia, paréntesis y unario, asociatividad y módulo); Condicional (if, if/else, if anidado); Lógicos (AND, OR, NOT con cortocircuito, y los tres combinados); Ciclo while, while con condición lógica, do-while, while con if/else dentro; ciclos anidados (do-while y while); y tres de error (variable sin asignar, falta punto y coma, división entre cero).
+
+## 7. Estructura del código
+Funciones separadas y reutilizables: `tokenize`, clase `Parser`, `check_stmts`/`check_expr`, clase `CodeGen`, `optimize`, `renumber`, `symbol_table`, `compile_source` (devuelve un diccionario con el código final, el original sin optimizar, el registro y los símbolos), `to_text`, `to_quads`, `to_triples`, `to_indirect`, `format_table` y `main()` para la interfaz. Docstring inicial con ejemplos del lenguaje. Código comentado en español.
+
+## 8. Antes de entregarlo
+Pruébalo: (a) con `x = a + b * c;` los cuádruplos deben dar `*, b, c, t1`, `+, a, t1, t2`, `=, t2, , x`; (b) los ejemplos del combobox deben generar sin error excepto los tres de error, que deben mostrar el tipo, la línea y la columna correctas; (c) cambiar entre las cuatro tablas debe funcionar sin regenerar. Entrega el archivo completo listo para ejecutar con `python proyecto_final.py`.
